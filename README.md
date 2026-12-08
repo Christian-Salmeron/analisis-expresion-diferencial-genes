@@ -5,15 +5,16 @@ Grupo 27: Obeso1 frente a Obeso2
 Fecha: 08/12/2026
 Estado: Resultados provisionales
 
-Fase	Estado
-1. Control de calidad y filtrado	Realizado
-2. Pseudoalineamiento	Realizado
-3. Cuantificación y normalización	Pendiente de completar o validar
-4. Expresión diferencial	Pendiente
-5. Enriquecimiento funcional	Pendiente
-6. Póster científico	Pendiente
+Fases y estado de cada fase:
+1. Control de calidad y filtrado: Realizado
+2. Pseudoalineamiento: Realizado
+3. Cuantificación y normalización: Pendiente de completar o validar
+4. Expresión diferencial: Pendiente
+5. Enriquecimiento funcional: Pendiente
+6. Póster científico: Pendiente
 
-
+-----
+Información:
 
 1. SOFTWARE Y ENTORNO
 
