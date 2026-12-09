@@ -62,8 +62,8 @@
   },
   "detected_library_type": "ISF",
   "inference_path": "deterministic",
-  "total_time_seconds": 0.706024747,
-  "peak_rss_kb": 52784,
+  "total_time_seconds": 0.5097527159999999,
+  "peak_rss_kb": 44032,
   "diagnostics": [
     {
       "code": "low_mapping_rate",
@@ -72,6 +72,6 @@
     }
   ],
   "call": "quant",
-  "start_time": "Wed Dec  9 19:40:25 2026",
-  "end_time": "Wed Dec  9 19:40:26 2026"
+  "start_time": "Wed Dec  9 22:10:29 2026",
+  "end_time": "Wed Dec  9 22:10:29 2026"
 }
