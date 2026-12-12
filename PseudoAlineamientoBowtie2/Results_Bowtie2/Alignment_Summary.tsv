@@ -1,0 +1,6 @@
+Sample	Total_Reads	Unmapped	Unique_Mapping	Multiple_Mapping	Mapping_Rate
+AbrahamSimpson	2640	17	278	2345	99.36%
+HomerSimpson	2640	6	310	2324	99.77%
+MargeSimpson	2680	7	379	2294	99.74%
+PattyBouvier	2664	5	374	2285	99.81%
+SelmaBouvier	2680	4	385	2291	99.85%
