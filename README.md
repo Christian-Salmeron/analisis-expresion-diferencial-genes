@@ -8,8 +8,8 @@ Estado: Resultados provisionales
 Fases y estado de cada fase:
 1. Control de calidad y filtrado: Realizado
 2. Pseudoalineamiento: Realizado
-3. Cuantificación y normalización: Pendiente de completar o validar
-4. Expresión diferencial: Pendiente
+3. Cuantificación y normalización: Realizado
+4. Expresión diferencial: Pendiente de completar o validar
 5. Enriquecimiento funcional: Pendiente
 6. Póster científico: Pendiente
 
