@@ -1,0 +1,1212 @@
+---
+title: "Análisis de expresión diferencial"
+subtitle: "Actividad 2 · Secuenciación y Ómicas - Máster en Bioinformática (UNIR)"
+author: "Inmaculada Martínez Olmo"
+date: "13 de diciembre de 2026"
+output:
+  html_document:
+    toc: true
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    highlight: default
+    code_folding: hide
+    code_download: true
+    df_print: paged
+    self_contained: true
+    css: styles.css
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.width = 10,
+  fig.height = 6,
+  dpi = 300,
+  out.width = "90%",
+  fig.retina = 2,
+  comment = "#>"
+)
+
+options(
+  width = 100,
+  scipen = 999
+)
+```
+
+# Introducción
+
+El presente informe recoge el análisis de expresión diferencial realizado a partir de una matriz de conteos de expresión génica, con el objetivo de comparar dos grupos experimentales: **Sobrepeso/Obeso 1** y **Sobrepeso/Obeso 2**.
+
+El análisis se ha llevado a cabo mediante el paquete **DESeq2**, que permite identificar diferencias en los niveles de expresión génica entre condiciones experimentales a partir de datos de secuenciación.
+
+Además, se han empleado diferentes herramientas de visualización para explorar la calidad de los datos, estudiar las relaciones entre muestras e identificar patrones de expresión.
+
+En particular, se incluyen análisis de control de calidad, normalización, expresión diferencial y representaciones gráficas mediante *volcano plot*, *heatmap*, *MA plot*, análisis de componentes principales (PCA), correlaciones entre muestras y gráficos de expresión individual.
+
+# 1. Preparación del entorno y carga de datos
+
+## 1.1. Instalación y carga de paquetes
+
+```{r paquetes, include=FALSE}
+# Instalar BiocManager si es necesario
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+  install.packages("BiocManager")
+}
+
+# Paquetes de Bioconductor
+bioc_packages <- c(
+  "DESeq2",
+  "EnhancedVolcano"
+)
+
+for (pkg in bioc_packages) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    BiocManager::install(pkg, ask = FALSE)
+  }
+}
+
+# Paquetes de CRAN
+cran_packages <- c(
+  "ggplot2",
+  "pheatmap",
+  "dplyr",
+  "tidyr",
+  "tibble",
+  "ggrepel",
+  "RColorBrewer",
+  "corrplot"
+)
+
+for (pkg in cran_packages) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    install.packages(pkg)
+  }
+}
+
+# Cargar paquetes
+library(DESeq2)
+library(EnhancedVolcano)
+library(ggplot2)
+library(pheatmap)
+library(dplyr)
+library(tidyr)
+library(tibble)
+library(ggrepel)
+library(RColorBrewer)
+library(corrplot)
+
+# Fijar semilla
+set.seed(123)
+
+# Directorio de trabajo
+getwd()
+```
+
+## 1.2. Importación y exploración de los datos
+
+En primer lugar, se importan la matriz de conteos y el archivo correspondiente al diseño experimental. Se comprueba la estructura de ambos archivos y la correspondencia entre las muestras.
+
+```{r importacion}
+# Leer matriz de counts
+counts <- read.csv(
+  "conteos_crudos.csv",
+  row.names = 1,
+  check.names = FALSE
+)
+
+# Leer diseño experimental
+design <- read.csv(
+  "Design.csv",
+  check.names = FALSE,
+  stringsAsFactors = FALSE
+)
+
+# Revisar estructura de los datos
+dim(counts)
+head(counts)
+
+dim(design)
+design
+
+# Comprobar que los counts son numéricos
+counts <- as.matrix(counts)
+storage.mode(counts) <- "numeric"
+
+# Comprobar valores ausentes
+if (anyNA(counts)) {
+  stop("Hay valores NA en la matriz de counts.")
+}
+
+# Comprobar que no hay valores negativos
+if (any(counts < 0)) {
+  stop("Hay valores negativos en la matriz de counts.")
+}
+
+# Comprobar que los counts son enteros
+if (any(abs(counts - round(counts)) > 1e-8)) {
+  stop("Los datos no son counts enteros. Revisar si son valores normalizados o Ct.")
+}
+
+# Convertir a enteros
+counts <- round(counts)
+storage.mode(counts) <- "integer"
+
+# Comprobar duplicados
+if (anyDuplicated(rownames(counts))) {
+  stop("Hay genes duplicados en la matriz. Revisar identificadores.")
+}
+
+# Comprobar muestras
+colnames(counts)
+design$Sample
+```
+
+# 2. Preparación del diseño experimental
+
+Se seleccionan únicamente las muestras correspondientes a las dos poblaciones de interés. Posteriormente, se ordena el diseño experimental para que coincida con el orden de las columnas de la matriz de conteos.
+
+```{r diseno}
+# Seleccionar las dos poblaciones de interés
+design_obesos <- design %>%
+  filter(Condition %in% c(
+    "Sobrepeso/Obeso1",
+    "Sobrepeso/Obeso2"
+  ))
+
+# Comprobar coincidencia entre muestras
+muestras_comunes <- intersect(
+  colnames(counts),
+  design_obesos$Sample
+)
+
+if (length(muestras_comunes) != 5) {
+  warning("Revisar el número de muestras coincidentes.")
+}
+
+# Mantener únicamente las muestras disponibles
+counts <- counts[, muestras_comunes, drop = FALSE]
+
+# Ordenar el diseño igual que la matriz
+design_obesos <- design_obesos[
+  match(muestras_comunes, design_obesos$Sample),
+]
+
+# Comprobar orden
+stopifnot(
+  identical(colnames(counts), design_obesos$Sample)
+)
+
+# Convertir condición en factor
+design_obesos$Condition <- factor(
+  design_obesos$Condition,
+  levels = c(
+    "Sobrepeso/Obeso1",
+    "Sobrepeso/Obeso2"
+  )
+)
+
+rownames(design_obesos) <- design_obesos$Sample
+
+# Eliminar columna Sample del diseño
+coldata <- design_obesos[, "Condition", drop = FALSE]
+
+# Comprobar distribución de muestras
+table(coldata$Condition)
+
+# Visualizar diseño experimental
+coldata
+```
+
+# 3. Control de calidad de los datos
+
+## 3.1. Número total de counts por muestra
+
+Se calcula el número total de conteos de cada muestra para comprobar posibles diferencias en la profundidad de secuenciación.
+
+```{r total-counts}
+# Número total de counts por muestra
+library_sizes <- colSums(counts)
+
+library_sizes
+
+qc_data <- data.frame(
+  Sample = names(library_sizes),
+  Total_counts = library_sizes,
+  Condition = coldata$Condition
+)
+
+# Gráfico de counts totales
+p1 <- ggplot(
+  qc_data,
+  aes(x = Sample, y = Total_counts, fill = Condition)
+) +
+  geom_col() +
+  theme_bw() +
+  labs(
+    title = "Total de counts por muestra",
+    x = "Muestra",
+    y = "Total de counts"
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    )
+  )
+
+print(p1)
+
+ggsave(
+  "01_Total_counts.pdf",
+  p1,
+  width = 8,
+  height = 5
+)
+```
+
+## 3.2. Distribución de counts por muestra
+
+Se representa la distribución de los conteos mediante diagramas de cajas, aplicando una transformación logarítmica para facilitar la comparación entre muestras.
+
+```{r distribucion-counts}
+# Transformar datos a formato largo
+counts_long <- as.data.frame(counts) %>%
+  rownames_to_column("Gene") %>%
+  pivot_longer(
+    cols = -Gene,
+    names_to = "Sample",
+    values_to = "Counts"
+  ) %>%
+  left_join(
+    design_obesos,
+    by = "Sample"
+  )
+
+# Representar distribución
+p2 <- ggplot(
+  counts_long,
+  aes(
+    x = Sample,
+    y = log2(Counts + 1),
+    fill = Condition
+  )
+) +
+  geom_boxplot(
+    alpha = 0.8,
+    outlier.size = 1.5
+  ) +
+  theme_bw() +
+  labs(
+    title = "Distribución de counts por muestra",
+    x = "Muestra",
+    y = expression(log[2]~"(Counts + 1)")
+  ) +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    )
+  )
+
+print(p2)
+
+ggsave(
+  "02_Distribucion_counts.pdf",
+  p2,
+  width = 8,
+  height = 5
+)
+```
+
+# 4. Normalización y análisis de expresión diferencial
+
+Se utiliza DESeq2 para normalizar los datos y estimar las diferencias de expresión entre los dos grupos experimentales.
+
+Se eliminan previamente los genes con una expresión total muy baja, utilizando como criterio un mínimo de 10 conteos acumulados.
+
+```{r deseq2}
+# Crear objeto DESeq2
+dds <- DESeqDataSetFromMatrix(
+  countData = counts,
+  colData = coldata,
+  design = ~ Condition
+)
+
+# Filtrar genes con muy baja expresión
+dds <- dds[
+  rowSums(counts(dds)) >= 10,
+]
+
+# Revisar número de genes conservados
+nrow(dds)
+
+# Normalización y análisis diferencial
+dds <- DESeq(
+  dds,
+  sfType = "poscounts"
+)
+
+# Revisar factores de normalización
+sizeFactors(dds)
+
+# Obtener counts normalizados
+normalized_counts <- counts(
+  dds,
+  normalized = TRUE
+)
+
+# Guardar matriz normalizada
+write.csv(
+  normalized_counts,
+  "Counts_normalizados_DESeq2.csv"
+)
+
+# Revisar nombres de los coeficientes
+resultsNames(dds)
+```
+
+# 5. Identificación de genes diferencialmente expresados
+
+Se obtienen los resultados de expresión diferencial mediante la comparación Obeso 2 frente a Obeso 1.
+
+El cambio de expresión se expresa como *log2 fold change* (log2FC). Los valores positivos indican mayor expresión en Obeso 2, mientras que los valores negativos indican mayor expresión en Obeso 1.
+
+Para identificar genes diferencialmente expresados se utiliza un valor de p ajustado (*padj*) inferior a 0,05.
+
+```{r resultados-deseq2}
+# Obtener resultados de expresión diferencial
+res <- results(
+  dds,
+  contrast = c(
+    "Condition",
+    "Sobrepeso/Obeso2",
+    "Sobrepeso/Obeso1"
+  ),
+  alpha = 0.05
+)
+
+# Convertir resultados a dataframe
+res_df <- as.data.frame(res) %>%
+  rownames_to_column("Gene") %>%
+  arrange(padj)
+
+# Añadir clasificación de expresión
+res_df <- res_df %>%
+  mutate(
+    Regulation = case_when(
+      !is.na(padj) & padj < 0.05 &
+        log2FoldChange > 1 ~ "Upregulated in Obeso 2",
+
+      !is.na(padj) & padj < 0.05 &
+        log2FoldChange < -1 ~ "Downregulated in Obeso 2",
+
+      TRUE ~ "Not significant"
+    )
+  )
+
+# Mostrar resultados
+print(res_df)
+
+# Guardar resultados completos
+write.csv(
+  res_df,
+  "Resultados_DESeq2_completos.csv",
+  row.names = FALSE
+)
+
+# Seleccionar genes significativos
+significant_genes <- res_df %>%
+  filter(
+    !is.na(padj),
+    padj < 0.05
+  )
+
+write.csv(
+  significant_genes,
+  "Genes_significativos.csv",
+  row.names = FALSE
+)
+
+# Número de genes significativos
+nrow(significant_genes)
+
+# Número de genes según regulación
+table(significant_genes$Regulation)
+
+# Mostrar los 20 genes con menor p ajustado
+head(res_df, 20)
+```
+
+# 6. Representación gráfica de los resultados
+
+## 6.1. Volcano plot
+
+El *volcano plot* permite visualizar simultáneamente la magnitud del cambio de expresión (log2FC) y la significación estadística de cada gen (-log10 del p ajustado).
+
+Se representan en naranja los genes con mayor expresión en Obeso 2, en azul los genes con menor expresión en Obeso 2 y en gris aquellos que no cumplen los criterios establecidos.
+
+```{r volcano-plot}
+# Preparar datos
+volcano_data <- res_df %>%
+  mutate(
+    negLog10Padj = -log10(pmax(padj, 1e-300)),
+    Regulation = case_when(
+      !is.na(padj) & padj < 0.05 & log2FoldChange > 1 ~ "Upregulated",
+      !is.na(padj) & padj < 0.05 & log2FoldChange < -1 ~ "Downregulated",
+      TRUE ~ "Not significant"
+    )
+  )
+
+# Crear volcano plot
+p_volcano <- ggplot(
+  volcano_data,
+  aes(
+    x = log2FoldChange,
+    y = negLog10Padj,
+    color = Regulation
+  )
+) +
+  geom_point(
+    size = 2.8,
+    alpha = 0.85
+  ) +
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = "dashed",
+    linewidth = 0.4,
+    color = "grey45"
+  ) +
+  geom_vline(
+    xintercept = c(-1, 1),
+    linetype = "dashed",
+    linewidth = 0.4,
+    color = "grey45"
+  ) +
+  geom_text_repel(
+    data = volcano_data %>%
+      filter(
+        !is.na(padj),
+        padj < 0.05,
+        abs(log2FoldChange) > 1
+      ),
+    aes(label = Gene),
+    size = 3.5,
+    fontface = "italic",
+    color = "black",
+    box.padding = 0.5,
+    point.padding = 0.3,
+    segment.color = "grey60",
+    segment.linewidth = 0.3,
+    max.overlaps = Inf,
+    show.legend = FALSE
+  ) +
+  scale_color_manual(
+    values = c(
+      "Upregulated" = "#FF9F1C",
+      "Not significant" = "grey75",
+      "Downregulated" = "#3B7DB8"
+    ),
+    breaks = c(
+      "Upregulated",
+      "Not significant",
+      "Downregulated"
+    )
+  ) +
+  scale_x_continuous(
+    expand = expansion(mult = c(0.08, 0.08))
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.02, 0.12))
+  ) +
+  labs(
+    title = "Volcano plot: Genes diferencialmente expresados",
+    subtitle = "Obeso 2 vs Obeso 1",
+    x = expression(log[2]~"fold change"),
+    y = expression(-log[10]~"adjusted p-value"),
+    color = NULL
+  ) +
+  theme_bw(base_size = 12) +
+  theme(
+    panel.grid.major = element_line(
+      color = "grey92",
+      linewidth = 0.3
+    ),
+    panel.grid.minor = element_line(
+      color = "grey97",
+      linewidth = 0.2
+    ),
+    panel.border = element_blank(),
+    panel.background = element_blank(),
+    plot.title = element_text(
+      size = 14,
+      face = "bold",
+      hjust = 0.5,
+      color = "black"
+    ),
+    plot.subtitle = element_text(
+      size = 11,
+      hjust = 0.5,
+      color = "grey30"
+    ),
+    axis.title = element_text(
+      size = 12,
+      face = "bold",
+      color = "black"
+    ),
+    axis.text = element_text(
+      size = 10,
+      color = "black"
+    ),
+    axis.line = element_line(
+      linewidth = 0.5,
+      color = "black"
+    ),
+    axis.ticks = element_line(
+      linewidth = 0.4,
+      color = "black"
+    ),
+    legend.position = "right",
+    legend.text = element_text(size = 9),
+    legend.key = element_blank(),
+    plot.margin = margin(10, 15, 10, 10)
+  )
+
+# Mostrar figura
+print(p_volcano)
+
+# Guardar figura
+ggsave(
+  filename = "Volcano_Obeso2_vs_Obeso1.png",
+  plot = p_volcano,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+```
+
+## 6.2. Heatmap
+
+El *heatmap* permite visualizar los patrones de expresión génica entre las muestras. Para ello, se aplica una transformación VST (*variance stabilizing transformation*) y se calcula el Z-score de cada gen.
+
+Se incluyen todos los genes que permanecen después del filtrado inicial. Las muestras se ordenan manualmente para situar Obeso 1 a la izquierda y Obeso 2 a la derecha.
+
+```{r heatmap}
+# Transformación VST
+vsd <- varianceStabilizingTransformation(
+  dds,
+  blind = FALSE
+)
+
+# Obtener matriz transformada
+mat <- assay(vsd)
+
+# Ordenar las muestras: Obeso 1 a la izquierda y Obeso 2 a la derecha
+orden_muestras <- c(
+  "AbrahamSimpson",
+  "HomerSimpson",
+  "MargeSimpson",
+  "PattyBouvier",
+  "SelmaBouvier"
+)
+
+# Comprobar que todas las muestras están disponibles
+stopifnot(
+  all(orden_muestras %in% colnames(mat))
+)
+
+# Reordenar la matriz
+mat <- mat[, orden_muestras, drop = FALSE]
+
+# Calcular Z-score por gen
+mat_z <- t(scale(t(mat)))
+
+# Eliminar genes con desviación estándar cero o valores no válidos
+mat_z <- mat_z[
+  complete.cases(mat_z),
+  ,
+  drop = FALSE
+]
+
+# Anotación de las muestras
+annotation_col <- data.frame(
+  Condition = colData(dds)[orden_muestras, "Condition"]
+)
+
+rownames(annotation_col) <- orden_muestras
+
+# Colores según Z-score
+heat_colors <- colorRampPalette(
+  c("#B2182B", "black", "chartreuse3")
+)(100)
+
+# Colores de los grupos
+annotation_colors <- list(
+  Condition = c(
+    "Sobrepeso/Obeso1" = "#3B7DB8",
+    "Sobrepeso/Obeso2" = "#FF9F1C"
+  )
+)
+
+# Generar heatmap y guardar directamente
+p_heatmap <- pheatmap(
+  mat_z,
+  color = heat_colors,
+  cluster_rows = TRUE,
+  cluster_cols = FALSE,
+  annotation_col = annotation_col,
+  annotation_colors = annotation_colors,
+  show_colnames = TRUE,
+  show_rownames = TRUE,
+  fontsize = 10,
+  fontsize_row = 8,
+  fontsize_col = 10,
+  border_color = NA,
+  legend = TRUE,
+  main = "Heatmap de expresión génica: Obeso 2 vs. Obeso 1",
+  filename = "Heatmap_Obeso2_vs_Obeso1.png",
+  width = 10,
+  height = 8
+)
+
+# Mostrar heatmap en el HTML
+grid::grid.newpage()
+grid::grid.draw(p_heatmap$gtable)
+```
+
+## 6.3. MA plot
+
+El *MA plot* representa la relación entre la expresión media normalizada y el cambio de expresión entre los dos grupos experimentales.
+
+```{r ma-plot}
+# Preparar datos
+ma_data <- as.data.frame(res) %>%
+  mutate(
+    Gene = rownames(res),
+    Regulation = case_when(
+      !is.na(padj) & padj < 0.05 & log2FoldChange > 0 ~ "Upregulated",
+      !is.na(padj) & padj < 0.05 & log2FoldChange < 0 ~ "Downregulated",
+      TRUE ~ "Not significant"
+    )
+  ) %>%
+  filter(
+    !is.na(baseMean),
+    !is.na(log2FoldChange),
+    is.finite(log2FoldChange)
+  )
+
+# Colores
+ma_colors <- c(
+  "Upregulated" = "#FF9F1C",
+  "Downregulated" = "#3B7DB8",
+  "Not significant" = "grey75"
+)
+
+# Crear gráfico
+ma_plot <- ggplot(
+  ma_data,
+  aes(
+    x = log10(baseMean + 1),
+    y = log2FoldChange,
+    color = Regulation
+  )
+) +
+  geom_point(
+    alpha = 0.8,
+    size = 2
+  ) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "black",
+    linewidth = 0.4
+  ) +
+  scale_color_manual(
+    values = ma_colors,
+    breaks = c(
+      "Upregulated",
+      "Downregulated",
+      "Not significant"
+    )
+  ) +
+  coord_cartesian(
+    ylim = c(-5, 5)
+  ) +
+  labs(
+    title = "MA plot: Obeso 2 vs Obeso 1",
+    x = expression(log[10]~"(Mean normalized expression + 1)"),
+    y = expression(log[2]~"Fold Change"),
+    color = NULL
+  ) +
+  theme_classic(base_size = 13) +
+  theme(
+    plot.title = element_text(
+      size = 14,
+      face = "bold",
+      hjust = 0.5
+    ),
+    axis.title = element_text(
+      size = 12,
+      face = "bold"
+    ),
+    axis.text = element_text(
+      size = 10,
+      color = "black"
+    ),
+    legend.position = "bottom",
+    legend.text = element_text(size = 10),
+    panel.grid.major = element_line(
+      color = "grey92",
+      linewidth = 0.3
+    ),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(
+      color = "black",
+      linewidth = 0.4
+    )
+  )
+
+# Mostrar gráfico
+print(ma_plot)
+
+# Guardar en PNG
+ggsave(
+  filename = "MA_plot.png",
+  plot = ma_plot,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  bg = "white"
+)
+```
+
+## 6.4. Análisis de componentes principales (PCA)
+
+El análisis de componentes principales permite explorar la distribución de las muestras y evaluar posibles diferencias en sus perfiles globales de expresión.
+
+```{r pca}
+pca_data <- plotPCA(
+  vsd,
+  intgroup = "Condition",
+  returnData = TRUE
+)
+
+percentVar <- round(
+  100 * attr(pca_data, "percentVar")
+)
+
+p_pca <- ggplot(
+  pca_data,
+  aes(
+    x = PC1,
+    y = PC2,
+    color = Condition,
+    label = name
+  )
+) +
+  geom_point(
+    size = 5
+  ) +
+  geom_text_repel(
+    size = 4,
+    show.legend = FALSE
+  ) +
+  scale_color_manual(
+    values = c(
+      "Sobrepeso/Obeso1" = "#3B7DB8",
+      "Sobrepeso/Obeso2" = "#FF9F1C"
+    )
+  ) +
+  theme_bw() +
+  labs(
+    title = "Principal Component Analysis (PCA)",
+    x = paste0("PC1: ", percentVar[1], "%"),
+    y = paste0("PC2: ", percentVar[2], "%"),
+    color = "Experimental group"
+  ) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    legend.position = "right"
+  )
+
+print(p_pca)
+
+ggsave(
+  filename = "PCA.png",
+  plot = p_pca,
+  width = 8,
+  height = 6,
+  dpi = 600,
+  bg = "white"
+)
+```
+
+## 6.5. Correlación entre muestras
+
+Se calcula la correlación de Pearson entre los perfiles de expresión transformados para evaluar la similitud entre las muestras.
+
+```{r correlacion}
+# Calcular matriz de correlación
+cor_matrix <- cor(
+  mat,
+  method = "pearson"
+)
+
+# Guardar matriz
+write.csv(
+  cor_matrix,
+  "Correlacion_muestras.csv"
+)
+
+# Colores de los grupos experimentales
+group_colors <- c(
+  "Sobrepeso/Obeso1" = "#3B7DB8",
+  "Sobrepeso/Obeso2" = "#FF9F1C"
+)
+
+# Obtener grupo experimental de cada muestra
+sample_groups <- as.character(colData(dds)$Condition)
+names(sample_groups) <- rownames(colData(dds))
+
+# Ordenar según la matriz de correlación
+sample_groups <- sample_groups[colnames(cor_matrix)]
+
+# Colorear nombres de las muestras
+sample_colors <- unname(group_colors[sample_groups])
+
+# Abrir dispositivo PNG
+png(
+  filename = "Correlacion_muestras.png",
+  width = 3000,
+  height = 2600,
+  res = 300
+)
+
+# Dividir dispositivo en dos zonas
+layout(
+  matrix(c(1, 2), nrow = 2),
+  heights = c(9, 1)
+)
+
+# Correlograma
+par(mar = c(2, 2, 4, 2))
+
+corrplot(
+  cor_matrix,
+  method = "color",
+  type = "upper",
+  order = "hclust",
+  addCoef.col = "black",
+  tl.col = sample_colors,
+  tl.srt = 45,
+  tl.cex = 0.9,
+  number.cex = 0.8,
+  col = colorRampPalette(
+    c("#B2182B", "white", "chartreuse3")
+  )(100),
+  diag = TRUE,
+  title = "Correlation between samples",
+  mar = c(0, 0, 3, 0)
+)
+
+# Leyenda de grupos experimentales
+par(mar = c(0, 0, 0, 0))
+plot.new()
+
+legend(
+  "center",
+  legend = names(group_colors),
+  fill = unname(group_colors),
+  border = NA,
+  bty = "n",
+  horiz = TRUE,
+  cex = 1.2
+)
+
+# Guardar imagen
+dev.off()
+```
+
+## 6.6. Expresión de los genes seleccionados
+
+Se seleccionan los dos genes con menor p-valor ajustado y se representa su expresión transformada mediante diagramas de cajas, mostrando también los valores individuales de cada muestra.
+
+```{r boxplots-degs}
+# Seleccionar los dos genes con menor padj
+res_df_box <- as.data.frame(res) %>%
+  rownames_to_column("Gene")
+
+top_genes <- res_df_box %>%
+  filter(!is.na(padj)) %>%
+  arrange(padj, desc(abs(log2FoldChange))) %>%
+  slice_head(n = 2) %>%
+  pull(Gene)
+
+print(top_genes)
+
+# Obtener expresión transformada
+mat_box <- assay(vsd)
+
+# Crear tabla de expresión
+plot_data <- as.data.frame(
+  mat_box[top_genes, , drop = FALSE]
+) %>%
+  rownames_to_column("Gene") %>%
+  pivot_longer(
+    cols = -Gene,
+    names_to = "Sample",
+    values_to = "Expression"
+  )
+
+# Añadir información del grupo experimental
+sample_info <- as.data.frame(colData(dds)) %>%
+  rownames_to_column("Sample") %>%
+  select(Sample, Condition)
+
+plot_data <- plot_data %>%
+  left_join(
+    sample_info,
+    by = "Sample"
+  ) %>%
+  mutate(
+    Condition = factor(
+      Condition,
+      levels = c(
+        "Sobrepeso/Obeso1",
+        "Sobrepeso/Obeso2"
+      )
+    )
+  )
+
+# Representación gráfica
+p_box <- ggplot(
+  plot_data,
+  aes(
+    x = Condition,
+    y = Expression,
+    fill = Condition
+  )
+) +
+  geom_boxplot(
+    width = 0.55,
+    alpha = 0.75,
+    outlier.shape = NA,
+    color = "black",
+    linewidth = 0.5
+  ) +
+  geom_jitter(
+    aes(color = Condition),
+    width = 0.10,
+    size = 2.8,
+    alpha = 0.9
+  ) +
+  facet_wrap(
+    ~ Gene,
+    scales = "free_y",
+    ncol = 2
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Sobrepeso/Obeso1" = "#3B7DB8",
+      "Sobrepeso/Obeso2" = "#FF9F1C"
+    )
+  ) +
+  scale_color_manual(
+    values = c(
+      "Sobrepeso/Obeso1" = "#3B7DB8",
+      "Sobrepeso/Obeso2" = "#FF9F1C"
+    )
+  ) +
+  labs(
+    title = "Expression of selected genes",
+    x = NULL,
+    y = "Normalized expression (VST)"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold",
+      size = 14
+    ),
+    strip.background = element_rect(
+      fill = "grey95",
+      color = "grey80"
+    ),
+    strip.text = element_text(
+      face = "bold",
+      size = 12
+    ),
+    axis.text = element_text(
+      color = "black"
+    ),
+    axis.title.y = element_text(
+      face = "bold"
+    ),
+    legend.position = "none"
+  )
+
+print(p_box)
+
+# Guardar en PNG
+ggsave(
+  filename = "Boxplots_Top2_DEGs.png",
+  plot = p_box,
+  width = 10,
+  height = 5,
+  dpi = 600,
+  bg = "white"
+)
+```
+
+## 6.7. Genes diferencialmente expresados (padj < 0.05)
+
+Se seleccionan los genes con un p-valor ajustado inferior a 0,05 y se ordenan según la magnitud absoluta de su cambio de expresión.
+
+```{r top-genes}
+# Seleccionar genes con padj < 0.05
+top_fc <- res_df %>%
+  filter(
+    !is.na(log2FoldChange),
+    !is.na(padj),
+    padj < 0.05
+  ) %>%
+  arrange(desc(abs(log2FoldChange))) %>%
+  slice_head(n = 15)
+
+# Mostrar genes seleccionados
+print(
+  top_fc[, c(
+    "Gene",
+    "log2FoldChange",
+    "pvalue",
+    "padj"
+  )]
+)
+
+cat(
+  "Número de genes con padj < 0.05:",
+  nrow(top_fc),
+  "\n"
+)
+
+# Representación gráfica
+p_fc <- ggplot(
+  top_fc,
+  aes(
+    x = reorder(Gene, log2FoldChange),
+    y = log2FoldChange,
+    fill = log2FoldChange > 0
+  )
+) +
+  geom_col(
+    width = 0.7
+  ) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "TRUE" = "#D73027",
+      "FALSE" = "#2166AC"
+    ),
+    breaks = c("FALSE", "TRUE"),
+    labels = c(
+      "FALSE" = "Obeso 1",
+      "TRUE" = "Obeso 2"
+    )
+  ) +
+  scale_y_continuous(
+    breaks = c(-1, 0, 1),
+    minor_breaks = NULL,
+    expand = expansion(mult = c(0.05, 0.05))
+  ) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "grey40",
+    linewidth = 0.5
+  ) +
+  theme_bw(base_size = 12) +
+  labs(
+    title = "Top differentially expressed genes",
+    subtitle = "Adjusted p-value < 0.05",
+    x = "Gene",
+    y = "Log2 Fold Change",
+    fill = "Higher expression"
+  ) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold",
+      size = 14
+    ),
+    plot.subtitle = element_text(
+      hjust = 0.5,
+      size = 11
+    ),
+    axis.text = element_text(
+      color = "black"
+    ),
+    axis.title = element_text(
+      face = "bold"
+    ),
+    panel.grid.minor = element_blank(),
+    legend.position = "right"
+  )
+
+# Mostrar gráfico
+print(p_fc)
+
+# Guardar imagen
+ggsave(
+  filename = "Top_genes_FoldChange_padj.png",
+  plot = p_fc,
+  width = 9,
+  height = 7,
+  dpi = 600,
+  bg = "white"
+)
+```
+
+## 6.8. Estimación de la dispersión
+
+Se representa la relación entre la media de expresión y la dispersión estimada por DESeq2 para evaluar el comportamiento de los datos durante el modelado estadístico.
+
+```{r dispersion}
+png(
+  filename = "Dispersion_plot.png",
+  width = 8,
+  height = 7,
+  units = "in",
+  res = 600,
+  bg = "white"
+)
+
+plotDispEsts(
+  dds,
+  main = "Dispersion estimates: Obeso 1 vs Obeso 2"
+)
+
+dev.off()
+```
+
+
