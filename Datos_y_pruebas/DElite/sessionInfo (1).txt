@@ -1,0 +1,52 @@
+R version 4.6.0 (2026-04-24)
+Platform: x86_64-redhat-linux-gnu
+Running under: AlmaLinux 9.7 (Moss Jungle Cat)
+
+Matrix products: default
+BLAS/LAPACK: FlexiBLAS OPENBLAS-OPENMP;  LAPACK version 3.9.0
+
+locale:
+ [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C               LC_TIME=en_US.UTF-8       
+ [4] LC_COLLATE=en_US.UTF-8     LC_MONETARY=en_US.UTF-8    LC_MESSAGES=en_US.UTF-8   
+ [7] LC_PAPER=en_US.UTF-8       LC_NAME=C                  LC_ADDRESS=C              
+[10] LC_TELEPHONE=C             LC_MEASUREMENT=en_US.UTF-8 LC_IDENTIFICATION=C       
+
+time zone: America/Costa_Rica
+tzcode source: system (glibc)
+
+attached base packages:
+[1] stats4    stats     graphics  grDevices utils     datasets  methods   base     
+
+other attached packages:
+ [1] ggrepel_0.9.8               DElite_1.2.3                hexbin_1.28.6              
+ [4] dearseq_1.26.0              vsn_3.82.0                  ggplot2_4.0.5              
+ [7] DESeq2_1.52.0               SummarizedExperiment_1.44.0 Biobase_2.74.1             
+[10] MatrixGenerics_1.26.0       matrixStats_1.6.0           GenomicRanges_1.66.0       
+[13] Seqinfo_1.4.0               IRanges_2.48.0              S4Vectors_0.52.1           
+[16] BiocGenerics_0.60.1         generics_0.1.4              tximport_1.40.0            
+
+loaded via a namespace (and not attached):
+ [1] DBI_1.4.0             bitops_1.1-0          pbapply_1.7-5         remotes_2.5.0        
+ [5] rlang_1.3.0           magrittr_2.0.5        otel_0.2.0            compiler_4.6.0       
+ [9] venn_1.13             callr_3.8.0           vctrs_0.7.4           reshape2_1.4.5       
+[13] stringr_1.6.0         fastmap_1.2.0         pkgconfig_2.0.3       crayon_1.5.3         
+[17] XVector_0.54.0        labeling_0.4.3        caTools_1.18.5        rmarkdown_2.32       
+[21] tzdb_0.5.0            ps_1.9.3              preprocessCore_1.76.0 tinytex_0.62         
+[25] bit_4.6.0             xfun_0.63             jsonlite_2.0.0        DelayedArray_0.40.0  
+[29] BiocParallel_1.48.0.1 parallel_4.6.0        R6_2.6.1              stringi_1.8.9        
+[33] RColorBrewer_1.1-3    limma_4.0.0           scattermore_1.2       knitr_1.52           
+[37] Rcpp_1.1.2            R.utils_2.13.0        readr_2.2.0           Matrix_1.7-5         
+[41] splines_4.6.0         tidyselect_1.2.1      yaml_2.3.12           rstudioapi_0.19.0    
+[45] dichromat_2.0-1       abind_1.4-8           gplots_3.3.0          codetools_0.2-20     
+[49] affy_1.92.0           processx_3.9.0        admisc_0.43           pkgbuild_1.4.8       
+[53] lattice_0.22-9        tibble_3.3.1          plyr_1.8.9            withr_3.0.3          
+[57] S7_1.0.1              evaluate_1.0.5        desc_1.4.3            survival_3.8-6       
+[61] CompQuadForm_1.4.4    survey_4.5            pillar_1.11.1         affyio_1.84.0        
+[65] BiocManager_1.30.27   KernSmooth_2.23-26    vroom_1.7.1           hms_1.1.4            
+[69] scales_1.4.0          gtools_3.9.5          glue_1.8.1            pheatmap_1.0.13      
+[73] tools_4.6.0           data.table_1.18.6.1   locfit_1.5-9.12       grid_4.6.0           
+[77] mitools_2.7           edgeR_5.0.0           patchwork_1.3.2       cli_3.6.6            
+[81] S4Arrays_1.14.0       viridisLite_0.4.3     dplyr_1.2.1           gtable_0.3.6         
+[85] R.methodsS3_1.8.2     digest_0.6.39         SparseArray_1.14.0    farver_2.1.2         
+[89] htmltools_0.5.9       R.oo_1.27.1           lifecycle_1.0.5       statmod_1.5.3        
+[93] bit64_4.8.6           MASS_7.3-65          
