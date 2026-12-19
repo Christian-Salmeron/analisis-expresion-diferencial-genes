@@ -2,6 +2,12 @@
 
 **Actividad 2 · Grupo 27 · Máster en Bioinformática (UNIR)**
 
+## Qué archivos corresponden al póster
+
+- **Cuantificación principal.** La ejecución de referencia es [Salmon en modo pareado](Datos_y_pruebas/PseudoAlineamientoSalmon/Entrega_Salmon_pareado_Naia). Para seguir la agrupación de transcritos a genes, consulta el [tximport.R de esa entrega](Datos_y_pruebas/PseudoAlineamientoSalmon/Entrega_Salmon_pareado_Naia/tximport.R).
+- **Contraste con DESeq2.** Empieza con [conteos_crudos.csv](Datos_y_pruebas/Paso4_Analisis_de_expresion_diferencial%2BVolcano%2BHeatmap/Archivos_entrada_Naia/conteos_crudos.csv) y [Design.csv](Datos_y_pruebas/Paso4_Analisis_de_expresion_diferencial%2BVolcano%2BHeatmap/Archivos_entrada_Naia/Design.csv). Los resultados del contraste están en [Resultados_DESeq2_completos.csv](Datos_y_pruebas/Paso4_Analisis_de_expresion_diferencial%2BVolcano%2BHeatmap/Resultados_DESeq2_completos.csv) y [Genes_significativos.csv](Datos_y_pruebas/Paso4_Analisis_de_expresion_diferencial%2BVolcano%2BHeatmap/Genes_significativos.csv). Para la tabla por muestra del póster, usa [Counts_normalizados_DESeq2.csv](Datos_y_pruebas/Paso4_Analisis_de_expresion_diferencial%2BVolcano%2BHeatmap/Counts_normalizados_DESeq2.csv).
+- **Pruebas y análisis complementarios.** La otra entrega de Salmon y las carpetas `Quantification*` conservan ejecuciones adicionales. Bowtie2 corresponde a la comparación descriptiva y [DElite–Lancaster](Datos_y_pruebas/DElite) usa su propia matriz `counts_genes.csv`. El PDF de enriquecimiento GO es [Anexo1_GO.pdf](Fuentes_y_Documentos/Anexo1_GO.pdf).
+
 Se compararon los perfiles de expresión de 37 genes relacionados con la obesidad en cinco muestras simuladas. El contraste principal fue **Obeso 2 frente a Obeso 1**. Un log₂FC positivo indica mayor expresión en Obeso 2.
 
 | Grupo | Muestras |
