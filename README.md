@@ -44,3 +44,7 @@ Rscript scripts/reproducir_deseq2.R
 El script utiliza los recuentos crudos y el diseño del Paso 4. Genera en `reproduccion/` los resultados completos, la lista de genes significativos, los recuentos normalizados y la información de sesión. El filtro conserva genes con al menos 10 recuentos sumados. DESeq2 usa factores de tamaño `poscounts`, una prueba de Wald y el ajuste de Benjamini–Hochberg.
 
 Los resultados publicados se mantienen en la carpeta del Paso 4. Los recuentos de la tabla por muestra del póster están en el archivo `Counts_normalizados_DESeq2.csv` de esa carpeta.
+
+## Anexo 1 · Enriquecimiento funcional GO
+
+El [Anexo 1 (PDF)](Fuentes_y_Documentos/Anexo1_GO.pdf) recoge el análisis exploratorio de Gene Ontology (GO) de los nueve genes seleccionados mediante DElite–Lancaster. Se muestran los resultados por proceso biológico, componente celular y función molecular. Entre los términos representados, ninguno alcanzó el umbral de significación de p ajustado ≤ 0,05.
